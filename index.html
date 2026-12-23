@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gelmix Infant Thickener Calculator</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#1f5c66">
+<meta name="apple-mobile-web-app-title" content="Gelmix Calc">
+<style>
+:root{color-scheme:light dark;--bg:#f3f7f7;--card:#fff;--ink:#172b30;--soft:#546a70;--line:#c3d3d5;--accent:#1f5c66;--on:#fff;--err:#a3231c}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1b1e;--card:#172a2f;--ink:#e8f1f2;--soft:#9fb6bb;--line:#35525a;--accent:#7fc9d1;--on:#0c2226;--err:#ff9d94}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,-apple-system,Roboto,sans-serif}
+main{max-width:460px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+h1{font-size:1.55rem;line-height:1.2;margin:0 0 8px}
+h2{font-size:1.15rem;margin:0 0 10px}
+.soft{color:var(--soft);font-size:.9rem}
+label{display:block;font-weight:600;margin:18px 0 6px}
+input[type=text],select,button{font:inherit;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px}
+input[type=text],select{width:100%}
+.row{display:flex;gap:10px}
+.row select.unit{width:40%}
+#custom{margin-top:10px}
+.err{color:var(--err);font-weight:600;font-size:.92rem;margin:6px 0 0}
+button{flex:1;font-weight:700;cursor:pointer}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.actions{margin-top:24px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:18px}
+.big{font-size:2.6rem;font-weight:800;color:var(--accent);line-height:1.1}
+.alt{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:10px 0 0;margin-top:10px}
+.alt b{white-space:nowrap}
+#clock{font-size:3.6rem;font-weight:800;text-align:center;font-variant-numeric:tabular-nums}
+#timer button{width:100%}
+.check{display:flex;align-items:center;gap:10px;font-weight:400;margin:12px 0 0;min-height:44px}
+.check input{width:24px;height:24px}
+</style>
+</head>
+<body>
+<main>
+<h1>Gelmix Infant Thickener Calculator</h1>
+<p class="soft">(Disclaimer: For reference only - always follow your pediatrician or feeding specialist's specific instructions)</p>
+<form id="form" novalidate>
+  <label for="type">Thickening Ratio</label>
+  <select id="type">
+    <option value="slight">Slightly Thick (Thin Nectar): 2–3 fl oz per scoop</option>
+    <option value="mild">Mildly Thick (Nectar): 1.5–2 fl oz per scoop</option>
+    <option value="custom">Custom</option>
+  </select>
+  <div id="custom" class="row" hidden>
+    <input id="ratio" type="text" inputmode="decimal" aria-label="Liquid per scoop" placeholder="Liquid per scoop">
+    <select id="ratioUnit" class="unit" aria-label="Ratio unit"><option value="oz">fl oz/scoop</option><option value="ml">mL/scoop</option></select>
+  </div>
+  <p id="ratioErr" class="err" role="alert"></p>
+
+  <label for="vol">Liquid Volume</label>
+  <div class="row">
+    <input id="vol" type="text" inputmode="decimal" placeholder="Amount">
+    <select id="volUnit" class="unit" aria-label="Volume unit"><option value="oz">fl oz</option><option value="ml">mL</option></select>
+  </div>
+  <p id="volErr" class="err" role="alert"></p>
+
+  <div class="row actions">
+    <button class="main" type="submit">Calculate</button>
+    <button type="button" id="reset">Reset</button>
+  </div>
+</form>
+
+<div id="out" hidden>
+  <section aria-live="polite">
+    <h2>Result</h2>
+    <div class="big" id="main"></div>
+    <div class="soft" id="basis"></div>
+    <div id="alts"></div>
+  </section>
+  <section id="timer">
+    <h2>Thickening timer</h2>
+    <div id="clock" role="timer">5:00</div>
+    <button class="main" id="start" type="button">Start</button>
+    <label class="check"><input type="checkbox" id="vib"> Vibrate Only</label>
+    <p class="soft" id="note">Keep this screen open until the timer finishes.</p>
+  </section>
+</div>
+<p class="soft">Gelmix is not for infants under 6 lb, or preterm infants younger than 42 weeks postmenstrual age.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const OZ=29.5735;
+const PRESETS={slight:[2,3],mild:[1.5,2]};
+const fmt=n=>String(+n.toFixed(2));
+const scoops=n=>fmt(n)+(fmt(n)==='1'?' scoop':' scoops');
+
+// Returns the value in mL, or null after showing an error
+function read(input,unit,err,min,max,name){
+  const raw=$(input).value.trim().replace(',','.');
+  const n=Number(raw), u=$(unit).value, ml=u==='oz'?n*OZ:n;
+  let msg='';
+  if(!raw||!isFinite(n)||n<=0) msg='Enter a number greater than 0 for '+name+'.';
+  else if(Math.round(ml)<min||Math.round(ml)>max){
+    const lo=u==='oz'?fmt(Math.round(min/OZ*10)/10):min;
+    const hi=u==='oz'?fmt(Math.round(max/OZ*10)/10):max;
+    const label=u==='oz'?'fl oz':'mL';
+    msg=`${fmt(n)} ${label} is out of bounds (${lo}–${hi} ${label}). Check the number and the unit. Did you mean ${u==='oz'?'mL':'fl oz'}?`;
+  }
+  $(err).textContent=msg;
+  return msg?null:ml;
+}
+
+function calculate(e){
+  e.preventDefault();
+  const type=$('type').value;
+  let ratio=null;
+  $('ratioErr').textContent='';
+  if(type==='custom') ratio=read('ratio','ratioUnit','ratioErr',30,150,'the ratio');
+  const vol=read('vol','volUnit','volErr',30,591,'the liquid volume');
+  if(vol===null||(type==='custom'&&ratio===null)){clearResults();return;}
+
+  const rows=[];
+  let n;
+  if(type==='custom'){
+    const u=$('ratioUnit').value, per=u==='oz'?OZ:1, label=u==='oz'?'fl oz':'mL';
+    n=vol/ratio;
+    $('basis').textContent=`At your ratio of ${fmt(ratio/per)} ${label} per scoop`;
+    [[0.2,'too many'],[-0.2,'too few']].forEach(([d,word])=>{
+      const s=n+d;
+      rows.push([`0.2 scoops ${word} (${s>0.001?scoops(s):'none'})`,
+        s>0.001?`${fmt(vol/s/per)} ${label}/scoop`:'Not thickened']);
+    });
+  }else{
+    const [a,b]=PRESETS[type], mid=(a+b)/2;
+    n=vol/(mid*OZ);
+    $('basis').textContent=`Nominal, at ${fmt(mid)} fl oz per scoop`;
+    rows.push([`Thicker end (${a} fl oz/scoop)`,scoops(vol/(a*OZ))]);
+    rows.push([`Thinner end (${b} fl oz/scoop)`,scoops(vol/(b*OZ))]);
+  }
+  $('main').textContent=scoops(n);
+  $('alts').innerHTML=rows.map(r=>`<div class="alt"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
+  $('out').hidden=false;
+}
+
+let tick=null,end=0,audio=null,lock=null;
+const canVibrate='vibrate' in navigator;
+
+async function keepAwake(){
+  try{lock=await navigator.wakeLock.request('screen');}catch(e){}
+}
+function release(){if(lock){lock.release().catch(()=>{});lock=null;}}
+function stop(){clearInterval(tick);tick=null;release();if(canVibrate)navigator.vibrate(0);}
+
+function ding(){
+  if(!audio)return;
+  audio.resume();
+  const t=audio.currentTime;
+  [880,1760].forEach((f,i)=>{
+    const o=audio.createOscillator(),g=audio.createGain();
+    o.frequency.value=f;
+    g.gain.setValueAtTime(i?0.15:0.5,t);
+    g.gain.exponentialRampToValueAtTime(0.001,t+1.5);
+    o.connect(g).connect(audio.destination);
+    o.start(t);o.stop(t+1.5);
+  });
+}
+function update(){
+  const s=Math.max(0,Math.ceil((end-Date.now())/1000));
+  if(s>0){$('clock').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');return;}
+  stop();
+  $('clock').textContent='Done!';
+  if(!$('vib').checked)ding();
+  if(canVibrate)navigator.vibrate([500,200,500]);
+}
+function start(){
+  stop();
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(AC){audio=audio||new AC();audio.resume();} // must be unlocked by a tap
+  end=Date.now()+5*60*1000;
+  update();
+  tick=setInterval(update,250);
+  keepAwake();
+}
+function clearResults(){stop();$('out').hidden=true;$('clock').textContent='5:00';}
+function reset(){
+  clearResults();
+  $('form').reset();
+  $('vib').checked=false;
+  $('custom').hidden=true;
+  $('ratioErr').textContent=$('volErr').textContent='';
+  scrollTo(0,0);
+}
+
+$('form').addEventListener('submit',calculate);
+$('reset').addEventListener('click',reset);
+$('start').addEventListener('click',start);
+// Any edit hides old results so they can't be mistaken for new ones
+['type','ratio','ratioUnit','vol','volUnit'].forEach(id=>$(id).addEventListener('input',()=>{
+  $('custom').hidden=$('type').value!=='custom';
+  $('ratioErr').textContent=$('volErr').textContent='';
+  if(!tick)clearResults(); else $('out').querySelector('section').hidden=true;
+}));
+$('form').addEventListener('submit',()=>$('out').querySelector('section').hidden=false);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&tick){update();if(tick)keepAwake();}});
+if(!canVibrate)$('note').textContent='This phone can’t vibrate from a web page. With Vibrate Only checked, watch for “Done!”. Keep this screen open.';
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
