@@ -47,10 +47,10 @@ section{background:var(--card);border:1px solid var(--line);border-radius:14px;p
   <select id="type">
     <option value="slight">Slightly Thick (Thin Nectar): 2–3 fl oz per scoop</option>
     <option value="mild">Mildly Thick (Nectar): 1.5–2 fl oz per scoop</option>
-    <option value="custom">Custom</option>
+    <option value="custom" selected>Custom</option>
   </select>
-  <div id="custom" class="row" hidden>
-    <input id="ratio" type="text" inputmode="decimal" aria-label="Liquid per scoop" placeholder="Liquid per scoop">
+  <div id="custom" class="row">
+    <input id="ratio" type="text" inputmode="decimal" aria-label="Volume per scoop" placeholder="Volume per scoop">
     <select id="ratioUnit" class="unit" aria-label="Ratio unit"><option value="oz">fl oz/scoop</option><option value="ml">mL/scoop</option></select>
   </div>
   <p id="ratioErr" class="err" role="alert"></p>
@@ -184,7 +184,6 @@ function reset(){
   clearResults();
   $('form').reset();
   $('vib').checked=false;
-  $('custom').hidden=true;
   $('ratioErr').textContent=$('volErr').textContent='';
   scrollTo(0,0);
 }
